@@ -1,0 +1,11 @@
+{
+  "dx": 0,
+  "dy": 0,
+  "cpi": 10,
+  "default_printer": "EPSON LX-310",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 9123
+  }
+}
+

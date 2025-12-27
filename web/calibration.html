@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calibration Tool - OR Print Utility</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>OR Print Utility - Calibration</h1>
+            <nav>
+                <a href="/">Print OR</a>
+                <a href="/calibration">Calibration</a>
+            </nav>
+        </header>
+
+        <main>
+            <div class="card">
+                <h2>Calibration Settings</h2>
+                <p class="info-text">
+                    Use this tool to align the printed output with your OR form. 
+                    Adjust the horizontal (dx) and vertical (dy) offsets until the text 
+                    aligns perfectly with the pre-printed form fields.
+                </p>
+
+                <form id="calibrationForm">
+                    <div class="form-group">
+                        <label for="calPrinter">Printer:</label>
+                        <select id="calPrinter" name="printer" required>
+                            <option value="">Loading printers...</option>
+                        </select>
+                        <button type="button" id="refreshCalPrinters" class="btn-secondary">Refresh</button>
+                    </div>
+
+                    <div class="calibration-controls">
+                        <div class="cal-group">
+                            <label for="dx">Horizontal Offset (dx):</label>
+                            <div class="offset-controls">
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dx', -5)">-5</button>
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dx', -1)">-1</button>
+                                <input type="number" id="dx" name="dx" value="0" min="0" max="50" readonly>
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dx', 1)">+1</button>
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dx', 5)">+5</button>
+                            </div>
+                            <small>Number of spaces from left edge</small>
+                        </div>
+
+                        <div class="cal-group">
+                            <label for="dy">Vertical Offset (dy):</label>
+                            <div class="offset-controls">
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dy', -5)">-5</button>
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dy', -1)">-1</button>
+                                <input type="number" id="dy" name="dy" value="0" min="0" max="20" readonly>
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dy', 1)">+1</button>
+                                <button type="button" class="btn-offset" onclick="adjustOffset('dy', 5)">+5</button>
+                            </div>
+                            <small>Number of blank lines at top</small>
+                        </div>
+
+                        <div class="cal-group">
+                            <label for="cpi">Character Pitch (CPI):</label>
+                            <select id="cpi" name="cpi">
+                                <option value="10">10 CPI (Condensed)</option>
+                                <option value="12">12 CPI (Standard)</option>
+                                <option value="15">15 CPI (Elite)</option>
+                            </select>
+                            <small>Characters per inch - affects line width</small>
+                        </div>
+                    </div>
+
+                    <div class="preview">
+                        <h3>Current Settings Preview</h3>
+                        <div id="preview" class="preview-box">
+                            <div class="preview-line">dx: <span id="previewDx">0</span> spaces</div>
+                            <div class="preview-line">dy: <span id="previewDy">0</span> lines</div>
+                            <div class="preview-line">CPI: <span id="previewCpi">10</span></div>
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" id="printTestBtn" class="btn-primary">Print Test Page</button>
+                        <button type="button" id="saveConfigBtn" class="btn-primary">Save Configuration</button>
+                        <button type="button" id="resetBtn" class="btn-secondary">Reset to Defaults</button>
+                    </div>
+                </form>
+
+                <div id="message" class="message"></div>
+            </div>
+
+            <div class="card">
+                <h2>Calibration Instructions</h2>
+                <ol class="instructions">
+                    <li>Load a blank OR form (or use a test form) in your printer</li>
+                    <li>Click "Print Test Page" to print a calibration page with rulers and markers</li>
+                    <li>Compare the printed output with your pre-printed form</li>
+                    <li>Adjust the offsets:
+                        <ul>
+                            <li><strong>dx (Horizontal):</strong> Move text left (negative) or right (positive)</li>
+                            <li><strong>dy (Vertical):</strong> Move text up (negative) or down (positive)</li>
+                        </ul>
+                    </li>
+                    <li>Print another test page and repeat until aligned</li>
+                    <li>Click "Save Configuration" to save your settings</li>
+                </ol>
+                <p class="info-text">
+                    <strong>Tip:</strong> Start with small adjustments (±1) and work your way to larger ones if needed.
+                </p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_BASE = `http://${window.location.hostname}:9123`;
+
+        // Load configuration and printers on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadConfig();
+            loadPrinters();
+        });
+
+        // Load configuration
+        async function loadConfig() {
+            try {
+                const res = await fetch(`${API_BASE}/config`);
+                const data = await res.json();
+                
+                if (data.ok) {
+                    document.getElementById('dx').value = data.dx || 0;
+                    document.getElementById('dy').value = data.dy || 0;
+                    document.getElementById('cpi').value = data.cpi || 10;
+                    updatePreview();
+                }
+            } catch (error) {
+                showMessage('Error loading configuration: ' + error.message, 'error');
+            }
+        }
+
+        // Load printers
+        async function loadPrinters() {
+            try {
+                const res = await fetch(`${API_BASE}/printers`);
+                const data = await res.json();
+                
+                const select = document.getElementById('calPrinter');
+                select.innerHTML = '<option value="">Select printer...</option>';
+                
+                if (data.ok && data.printers) {
+                    data.printers.forEach(printer => {
+                        const option = document.createElement('option');
+                        option.value = printer;
+                        option.textContent = printer;
+                        select.appendChild(option);
+                    });
+                    
+                    // Try to set default printer
+                    const configRes = await fetch(`${API_BASE}/config`);
+                    const configData = await configRes.json();
+                    if (configData.ok && configData.default_printer) {
+                        select.value = configData.default_printer;
+                    }
+                }
+            } catch (error) {
+                showMessage('Error loading printers: ' + error.message, 'error');
+            }
+        }
+
+        // Adjust offset
+        function adjustOffset(type, delta) {
+            const input = document.getElementById(type);
+            let value = parseInt(input.value) || 0;
+            value += delta;
+            
+            // Clamp values
+            if (type === 'dx') {
+                value = Math.max(0, Math.min(50, value));
+            } else if (type === 'dy') {
+                value = Math.max(0, Math.min(20, value));
+            }
+            
+            input.value = value;
+            updatePreview();
+        }
+
+        // Update preview
+        function updatePreview() {
+            document.getElementById('previewDx').textContent = document.getElementById('dx').value;
+            document.getElementById('previewDy').textContent = document.getElementById('dy').value;
+            document.getElementById('previewCpi').textContent = document.getElementById('cpi').value;
+        }
+
+        // Listen for CPI changes
+        document.getElementById('cpi').addEventListener('change', updatePreview);
+
+        // Print test page
+        document.getElementById('printTestBtn').addEventListener('click', async () => {
+            const printer = document.getElementById('calPrinter').value;
+            if (!printer) {
+                showMessage('Please select a printer', 'error');
+                return;
+            }
+            
+            const btn = document.getElementById('printTestBtn');
+            btn.disabled = true;
+            btn.textContent = 'Printing...';
+            
+            try {
+                const job = {
+                    printer: printer,
+                    dx: parseInt(document.getElementById('dx').value) || 0,
+                    dy: parseInt(document.getElementById('dy').value) || 0,
+                    cpi: parseInt(document.getElementById('cpi').value) || 10
+                };
+                
+                const res = await fetch(`${API_BASE}/calibration`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(job)
+                });
+                
+                const result = await res.json();
+                
+                if (result.ok) {
+                    showMessage('Calibration page sent to printer!', 'success');
+                } else {
+                    showMessage('Error: ' + (result.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Print Test Page';
+            }
+        });
+
+        // Save configuration
+        document.getElementById('saveConfigBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('saveConfigBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            
+            try {
+                const config = {
+                    dx: parseInt(document.getElementById('dx').value) || 0,
+                    dy: parseInt(document.getElementById('dy').value) || 0,
+                    cpi: parseInt(document.getElementById('cpi').value) || 10,
+                    default_printer: document.getElementById('calPrinter').value || ''
+                };
+                
+                const res = await fetch(`${API_BASE}/config`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+                
+                const result = await res.json();
+                
+                if (result.ok) {
+                    showMessage('Configuration saved successfully!', 'success');
+                } else {
+                    showMessage('Error: ' + (result.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Save Configuration';
+            }
+        });
+
+        // Reset to defaults
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            if (confirm('Reset all settings to defaults?')) {
+                document.getElementById('dx').value = 0;
+                document.getElementById('dy').value = 0;
+                document.getElementById('cpi').value = 10;
+                updatePreview();
+                showMessage('Settings reset to defaults (not saved yet)', 'info');
+            }
+        });
+
+        // Refresh printers
+        document.getElementById('refreshCalPrinters').addEventListener('click', loadPrinters);
+
+        // Show message
+        function showMessage(text, type = 'info') {
+            const msgDiv = document.getElementById('message');
+            msgDiv.textContent = text;
+            msgDiv.className = `message message-${type}`;
+            msgDiv.style.display = 'block';
+            
+            setTimeout(() => {
+                msgDiv.style.display = 'none';
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
+

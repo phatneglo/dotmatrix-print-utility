@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OR Print Utility</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Official Receipt Print Utility</h1>
+            <nav>
+                <a href="/">Print OR</a>
+                <a href="/calibration">Calibration</a>
+            </nav>
+        </header>
+
+        <main>
+            <div class="card">
+                <h2>Print Official Receipt</h2>
+                
+                <form id="printForm">
+                    <div class="form-group">
+                        <label for="printer">Printer:</label>
+                        <select id="printer" name="printer" required>
+                            <option value="">Loading printers...</option>
+                        </select>
+                        <button type="button" id="refreshPrinters" class="btn-secondary">Refresh</button>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="or_no">OR Number:</label>
+                            <input type="text" id="or_no" name="or_no" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="date">Date:</label>
+                            <input type="date" id="date" name="date" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="payor">Payor:</label>
+                        <input type="text" id="payor" name="payor" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Line Items:</label>
+                        <div id="lineItems">
+                            <div class="line-item">
+                                <input type="text" class="item-desc" placeholder="Description" required>
+                                <input type="number" class="item-amount" placeholder="Amount" step="0.01" min="0" required>
+                                <button type="button" class="btn-remove" onclick="removeLineItem(this)">Remove</button>
+                            </div>
+                        </div>
+                        <button type="button" id="addLineItem" class="btn-secondary">Add Item</button>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" id="printBtn" class="btn-primary">Print OR</button>
+                        <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
+                    </div>
+                </form>
+
+                <div id="message" class="message"></div>
+            </div>
+
+            <div class="card">
+                <h2>Recent Print Logs</h2>
+                <div class="log-controls">
+                    <button id="refreshLogs" class="btn-secondary">Refresh</button>
+                    <select id="logFilter">
+                        <option value="">All Status</option>
+                        <option value="success">Success Only</option>
+                        <option value="error">Errors Only</option>
+                        <option value="queued">Queued Only</option>
+                    </select>
+                </div>
+                <div id="logStats" class="stats"></div>
+                <div id="logs" class="logs"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_BASE = `http://${window.location.hostname}:9123`;
+
+        // Load printers on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPrinters();
+            loadLogs();
+            loadConfig();
+            
+            // Set today's date as default
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('date').value = today;
+        });
+
+        // Load available printers
+        async function loadPrinters() {
+            try {
+                const res = await fetch(`${API_BASE}/printers`);
+                const data = await res.json();
+                
+                const select = document.getElementById('printer');
+                select.innerHTML = '<option value="">Select printer...</option>';
+                
+                if (data.ok && data.printers) {
+                    data.printers.forEach(printer => {
+                        const option = document.createElement('option');
+                        option.value = printer;
+                        option.textContent = printer;
+                        select.appendChild(option);
+                    });
+                    
+                    // Try to set default printer from config
+                    loadConfig().then(config => {
+                        if (config.ok && config.default_printer) {
+                            select.value = config.default_printer;
+                        }
+                    });
+                }
+            } catch (error) {
+                showMessage('Error loading printers: ' + error.message, 'error');
+            }
+        }
+
+        // Load configuration
+        async function loadConfig() {
+            try {
+                const res = await fetch(`${API_BASE}/config`);
+                const data = await res.json();
+                return data;
+            } catch (error) {
+                console.error('Error loading config:', error);
+                return { ok: false };
+            }
+        }
+
+        // Add line item
+        document.getElementById('addLineItem').addEventListener('click', () => {
+            const container = document.getElementById('lineItems');
+            const div = document.createElement('div');
+            div.className = 'line-item';
+            div.innerHTML = `
+                <input type="text" class="item-desc" placeholder="Description" required>
+                <input type="number" class="item-amount" placeholder="Amount" step="0.01" min="0" required>
+                <button type="button" class="btn-remove" onclick="removeLineItem(this)">Remove</button>
+            `;
+            container.appendChild(div);
+        });
+
+        // Remove line item
+        function removeLineItem(btn) {
+            const container = document.getElementById('lineItems');
+            if (container.children.length > 1) {
+                btn.parentElement.remove();
+            } else {
+                showMessage('At least one line item is required', 'error');
+            }
+        }
+
+        // Print form submission
+        document.getElementById('printForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const printBtn = document.getElementById('printBtn');
+            printBtn.disabled = true;
+            printBtn.textContent = 'Printing...';
+            
+            try {
+                // Collect form data
+                const printer = document.getElementById('printer').value;
+                const or_no = document.getElementById('or_no').value;
+                const date = document.getElementById('date').value;
+                const payor = document.getElementById('payor').value;
+                
+                // Collect line items
+                const lines = [];
+                document.querySelectorAll('.line-item').forEach(item => {
+                    const desc = item.querySelector('.item-desc').value;
+                    const amount = parseFloat(item.querySelector('.item-amount').value);
+                    if (desc && !isNaN(amount)) {
+                        lines.push({ desc, amount });
+                    }
+                });
+                
+                if (lines.length === 0) {
+                    showMessage('Please add at least one line item', 'error');
+                    printBtn.disabled = false;
+                    printBtn.textContent = 'Print OR';
+                    return;
+                }
+                
+                // Get config for dx/dy/cpi
+                const config = await loadConfig();
+                
+                // Send print job
+                const job = {
+                    printer: printer,
+                    cpi: config.cpi || 10,
+                    dx: config.dx || 0,
+                    dy: config.dy || 0,
+                    data: {
+                        or_no: or_no,
+                        date: date,
+                        payor: payor,
+                        lines: lines
+                    }
+                };
+                
+                const res = await fetch(`${API_BASE}/print`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(job)
+                });
+                
+                const result = await res.json();
+                
+                if (result.ok) {
+                    showMessage('Print job queued successfully!', 'success');
+                    // Clear form
+                    document.getElementById('printForm').reset();
+                    document.getElementById('date').value = new Date().toISOString().split('T')[0];
+                    // Keep at least one line item
+                    const container = document.getElementById('lineItems');
+                    container.innerHTML = `
+                        <div class="line-item">
+                            <input type="text" class="item-desc" placeholder="Description" required>
+                            <input type="number" class="item-amount" placeholder="Amount" step="0.01" min="0" required>
+                            <button type="button" class="btn-remove" onclick="removeLineItem(this)">Remove</button>
+                        </div>
+                    `;
+                    // Reload logs
+                    setTimeout(loadLogs, 1000);
+                } else {
+                    showMessage('Error: ' + (result.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                printBtn.disabled = false;
+                printBtn.textContent = 'Print OR';
+            }
+        });
+
+        // Clear form
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            if (confirm('Clear all form data?')) {
+                document.getElementById('printForm').reset();
+                document.getElementById('date').value = new Date().toISOString().split('T')[0];
+                const container = document.getElementById('lineItems');
+                container.innerHTML = `
+                    <div class="line-item">
+                        <input type="text" class="item-desc" placeholder="Description" required>
+                        <input type="number" class="item-amount" placeholder="Amount" step="0.01" min="0" required>
+                        <button type="button" class="btn-remove" onclick="removeLineItem(this)">Remove</button>
+                    </div>
+                `;
+            }
+        });
+
+        // Refresh printers
+        document.getElementById('refreshPrinters').addEventListener('click', loadPrinters);
+
+        // Load logs
+        async function loadLogs() {
+            try {
+                const filter = document.getElementById('logFilter').value;
+                const url = `${API_BASE}/logs${filter ? '?status=' + filter : ''}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                
+                if (data.ok) {
+                    // Show stats
+                    const stats = data.stats || {};
+                    document.getElementById('logStats').innerHTML = `
+                        <div class="stat-item">
+                            <strong>Total:</strong> ${stats.total || 0} | 
+                            <strong>Success:</strong> ${stats.success || 0} | 
+                            <strong>Errors:</strong> ${stats.error || 0} | 
+                            <strong>Total Amount:</strong> ₱${parseFloat(stats.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                        </div>
+                    `;
+                    
+                    // Show logs
+                    const logsDiv = document.getElementById('logs');
+                    if (data.logs && data.logs.length > 0) {
+                        logsDiv.innerHTML = `
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>OR No</th>
+                                        <th>Payor</th>
+                                        <th>Amount</th>
+                                        <th>Printer</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${data.logs.map(log => `
+                                        <tr class="status-${log.status}">
+                                            <td>${log.timestamp}</td>
+                                            <td>${log.or_no}</td>
+                                            <td>${log.payor}</td>
+                                            <td>₱${parseFloat(log.total || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                                            <td>${log.printer}</td>
+                                            <td><span class="badge badge-${log.status}">${log.status}</span></td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        `;
+                    } else {
+                        logsDiv.innerHTML = '<p>No logs found.</p>';
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading logs:', error);
+            }
+        }
+
+        // Refresh logs
+        document.getElementById('refreshLogs').addEventListener('click', loadLogs);
+        document.getElementById('logFilter').addEventListener('change', loadLogs);
+
+        // Show message
+        function showMessage(text, type = 'info') {
+            const msgDiv = document.getElementById('message');
+            msgDiv.textContent = text;
+            msgDiv.className = `message message-${type}`;
+            msgDiv.style.display = 'block';
+            
+            setTimeout(() => {
+                msgDiv.style.display = 'none';
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
+
