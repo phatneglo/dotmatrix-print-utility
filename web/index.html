@@ -31,8 +31,8 @@
 
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="or_no">OR Number:</label>
-                            <input type="text" id="or_no" name="or_no" required>
+                            <label for="or_no">OR Number (e.g., CAL 2932875):</label>
+                            <input type="text" id="or_no" name="or_no" placeholder="CAL 2932875" required>
                         </div>
                         <div class="form-group">
                             <label for="date">Date:</label>
@@ -40,9 +40,34 @@
                         </div>
                     </div>
 
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="copy_type">Copy Type:</label>
+                            <select id="copy_type" name="copy_type">
+                                <option value="ORIGINAL">ORIGINAL</option>
+                                <option value="DUPLICATE">DUPLICATE</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="payor_no">Payor No (optional):</label>
+                            <input type="text" id="payor_no" name="payor_no" placeholder="25-M1027-00002">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="mop">Mode of Payment (MOP):</label>
+                            <input type="text" id="mop" name="mop" placeholder="ANNUAL">
+                        </div>
+                        <div class="form-group">
+                            <label for="period_covered">Period Covered:</label>
+                            <input type="text" id="period_covered" name="period_covered" placeholder="4 Otr 2025">
+                        </div>
+                    </div>
+
                     <div class="form-group">
-                        <label for="payor">Payor:</label>
-                        <input type="text" id="payor" name="payor" required>
+                        <label for="payor">Payor Name:</label>
+                        <input type="text" id="payor" name="payor" placeholder="HIGH6 CORP." required>
                     </div>
 
                     <div class="form-group">
@@ -55,6 +80,35 @@
                             </div>
                         </div>
                         <button type="button" id="addLineItem" class="btn-secondary">Add Item</button>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Payment Information:</label>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="payment_method">Payment Method:</label>
+                                <select id="payment_method" name="payment_method">
+                                    <option value="">None</option>
+                                    <option value="Cash">Cash</option>
+                                    <option value="Check">Check</option>
+                                    <option value="Treasury Warrant">Treasury Warrant</option>
+                                    <option value="Money Order">Money Order</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="payment_ref">Check/Warrant Number (optional):</label>
+                                <input type="text" id="payment_ref" name="payment_ref">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="payment_date">Check/Warrant Date (optional):</label>
+                            <input type="date" id="payment_date" name="payment_date">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="collecting_officer">Collecting Officer Name (optional):</label>
+                        <input type="text" id="collecting_officer" name="collecting_officer" placeholder="JULIET CRUZ">
                     </div>
 
                     <div class="form-actions">
@@ -173,8 +227,23 @@
                 // Collect form data
                 const printer = document.getElementById('printer').value;
                 const or_no = document.getElementById('or_no').value;
-                const date = document.getElementById('date').value;
+                const dateInput = document.getElementById('date').value;
+                // Convert date to readable format (e.g., "November 14, 2025")
+                const dateObj = new Date(dateInput);
+                const date = dateObj.toLocaleDateString('en-US', { 
+                    year: 'numeric', 
+                    month: 'long', 
+                    day: 'numeric' 
+                });
                 const payor = document.getElementById('payor').value;
+                const payor_no = document.getElementById('payor_no').value;
+                const mop = document.getElementById('mop').value;
+                const period_covered = document.getElementById('period_covered').value;
+                const copy_type = document.getElementById('copy_type').value;
+                const payment_method = document.getElementById('payment_method').value;
+                const payment_ref = document.getElementById('payment_ref').value;
+                const payment_date = document.getElementById('payment_date').value;
+                const collecting_officer = document.getElementById('collecting_officer').value;
                 
                 // Collect line items
                 const lines = [];
@@ -206,6 +275,14 @@
                         or_no: or_no,
                         date: date,
                         payor: payor,
+                        payor_no: payor_no,
+                        mop: mop,
+                        period_covered: period_covered,
+                        copy_type: copy_type,
+                        payment_method: payment_method,
+                        payment_ref: payment_ref,
+                        payment_date: payment_date,
+                        collecting_officer: collecting_officer,
                         lines: lines
                     }
                 };
